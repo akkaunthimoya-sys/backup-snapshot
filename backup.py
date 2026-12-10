@@ -16,12 +16,16 @@ def backup(source, output):
     if output.exists():
         raise FileExistsError(f'Output already exists: {output}')
     manifest = {'created_utc': datetime.now(timezone.utc).isoformat(), 'files': {}}
+    created = False
     try:
         with ZipFile(output, 'x', compression=ZIP_DEFLATED) as archive:
+            created = True
             for path in sorted(source.rglob('*')):
                 if path.is_symlink() or not path.is_file():
                     continue
                 relative = path.relative_to(source).as_posix()
+                if relative == '_backup_manifest.json':
+                    raise ValueError('Source contains reserved _backup_manifest.json filename')
                 hasher = hashlib.sha256()
                 with path.open('rb') as inp, archive.open(relative, 'w') as out:
                     while chunk := inp.read(1024 * 1024):
@@ -30,7 +34,8 @@ def backup(source, output):
                 manifest['files'][relative] = hasher.hexdigest()
             archive.writestr('_backup_manifest.json', json.dumps(manifest, indent=2))
     except Exception:
-        output.unlink(missing_ok=True)
+        if created:
+            output.unlink(missing_ok=True)
         raise
 
 
